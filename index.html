@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🌀 記憶迷路</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Zen+Dots&family=Noto+Sans+JP:wght@400;700;900&display=swap');
+
+  :root {
+    --bg: #0a0a1a;
+    --panel: #10102a;
+    --accent: #00ffcc;
+    --accent2: #ff6b6b;
+    --accent3: #ffd93d;
+    --wall: #0c0c18;
+    --wall-lit: #2a2a5a;
+    --path: #0a0a14;
+    --path-lit: #1a1a40;
+    --player: #00ffcc;
+    --goal: #ffd93d;
+    --text: #e0e0ff;
+    --dim: #4a4a7a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans JP', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* 背景のネオン格子 */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,255,204,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,255,204,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  #game-wrapper {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    padding: 16px;
+    width: 100%;
+    max-width: 600px;
+  }
+
+  /* ヘッダー */
+  #header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0 4px;
+  }
+
+  #title {
+    font-family: 'Zen Dots', cursive;
+    font-size: 1.6rem;
+    color: var(--accent);
+    text-shadow: 0 0 20px var(--accent), 0 0 40px rgba(0,255,204,0.3);
+    letter-spacing: 2px;
+  }
+
+  #stage-info {
+    font-family: 'Zen Dots', cursive;
+    font-size: 0.9rem;
+    color: var(--accent3);
+    text-shadow: 0 0 10px var(--accent3);
+  }
+
+  /* ステータスバー */
+  #status-bar {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+  }
+
+  .stat-box {
+    background: var(--panel);
+    border: 1px solid rgba(0,255,204,0.2);
+    border-radius: 8px;
+    padding: 8px 16px;
+    text-align: center;
+    flex: 1;
+  }
+
+  .stat-label {
+    font-size: 0.65rem;
+    color: var(--dim);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 2px;
+  }
+
+  .stat-value {
+    font-family: 'Zen Dots', cursive;
+    font-size: 1.1rem;
+    color: var(--accent);
+  }
+
+  /* メッセージ */
+  #message {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--accent3);
+    text-shadow: 0 0 10px var(--accent3);
+    min-height: 1.4em;
+    text-align: center;
+    letter-spacing: 1px;
+    transition: opacity 0.3s;
+  }
+
+  /* 迷路キャンバス */
+  #maze-container {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow:
+      0 0 0 2px rgba(0,255,204,0.3),
+      0 0 40px rgba(0,255,204,0.1),
+      0 0 80px rgba(0,255,204,0.05);
+  }
+
+  #maze-canvas {
+    display: block;
+    image-rendering: pixelated;
+  }
+
+  /* フラッシュオーバーレイ */
+  #flash-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 255, 204, 0.08);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.1s;
+    border-radius: 12px;
+  }
+
+  /* 操作ガイド */
+  #controls-guide {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .key-hint {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--dim);
+    font-size: 0.75rem;
+  }
+
+  .key {
+    background: var(--panel);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 4px;
+    padding: 2px 7px;
+    font-family: 'Zen Dots', cursive;
+    font-size: 0.7rem;
+    color: var(--text);
+  }
+
+  /* モバイル操作ボタン */
+  #mobile-controls {
+    display: grid;
+    grid-template-columns: repeat(3, 52px);
+    grid-template-rows: repeat(2, 52px);
+    gap: 6px;
+    margin-top: 4px;
+  }
+
+  .ctrl-btn {
+    background: var(--panel);
+    border: 1px solid rgba(0,255,204,0.3);
+    border-radius: 10px;
+    color: var(--accent);
+    font-size: 1.4rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.1s;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .ctrl-btn:active {
+    background: rgba(0,255,204,0.15);
+    transform: scale(0.92);
+    box-shadow: 0 0 12px rgba(0,255,204,0.3);
+  }
+
+  .ctrl-btn.up    { grid-column: 2; grid-row: 1; }
+  .ctrl-btn.left  { grid-column: 1; grid-row: 2; }
+  .ctrl-btn.down  { grid-column: 2; grid-row: 2; }
+  .ctrl-btn.right { grid-column: 3; grid-row: 2; }
+
+  /* スタート画面 */
+  #start-screen {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 10, 26, 0.97);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    z-index: 100;
+    padding: 32px;
+  }
+
+  #start-screen h1 {
+    font-family: 'Zen Dots', cursive;
+    font-size: 2.5rem;
+    color: var(--accent);
+    text-shadow: 0 0 30px var(--accent), 0 0 60px rgba(0,255,204,0.4);
+    text-align: center;
+  }
+
+  .start-desc {
+    color: var(--text);
+    text-align: center;
+    line-height: 1.8;
+    font-size: 0.95rem;
+    max-width: 340px;
+  }
+
+  .start-desc .highlight {
+    color: var(--accent3);
+    font-weight: 700;
+  }
+
+  .big-btn {
+    background: linear-gradient(135deg, var(--accent), #00ccaa);
+    color: #0a0a1a;
+    border: none;
+    border-radius: 12px;
+    padding: 14px 48px;
+    font-family: 'Zen Dots', cursive;
+    font-size: 1.1rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    box-shadow: 0 0 24px rgba(0,255,204,0.4);
+    letter-spacing: 1px;
+  }
+
+  .big-btn:hover {
+    transform: scale(1.05);
+    box-shadow: 0 0 36px rgba(0,255,204,0.6);
+  }
+
+  /* クリア画面 */
+  #clear-screen {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 10, 26, 0.95);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    z-index: 100;
+    padding: 32px;
+  }
+
+  #clear-screen.show { display: flex; }
+
+  #clear-title {
+    font-family: 'Zen Dots', cursive;
+    font-size: 2rem;
+    color: var(--accent3);
+    text-shadow: 0 0 30px var(--accent3);
+    text-align: center;
+    animation: pulse 1s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.7; }
+  }
+
+  #clear-info {
+    color: var(--text);
+    text-align: center;
+    font-size: 1rem;
+    line-height: 2;
+  }
+
+  #clear-info span {
+    color: var(--accent);
+    font-weight: 700;
+    font-family: 'Zen Dots', cursive;
+  }
+
+  /* ゲームオーバー画面 */
+  #gameover-screen {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 10, 26, 0.95);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    z-index: 100;
+    padding: 32px;
+  }
+
+  #gameover-screen.show { display: flex; }
+
+  #gameover-title {
+    font-family: 'Zen Dots', cursive;
+    font-size: 2rem;
+    color: var(--accent2);
+    text-shadow: 0 0 30px var(--accent2);
+    text-align: center;
+  }
+
+  /* プログレスバー（記憶時間） */
+  #timer-bar-wrap {
+    width: 100%;
+    height: 8px;
+    background: rgba(255,255,255,0.07);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  #timer-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent3));
+    border-radius: 4px;
+    transition: width 0.1s linear;
+    box-shadow: 0 0 8px var(--accent);
+  }
+
+  .stars {
+    font-size: 2rem;
+    letter-spacing: 4px;
+  }
+</style>
+</head>
+<body>
+
+<!-- スタート画面 -->
+<div id="start-screen">
+  <h1>🌀 記憶迷路</h1>
+  <p class="start-desc">
+    迷路が<span class="highlight">一瞬だけ</span>光る。<br>
+    その道を記憶して、<span class="highlight">ゴール</span>まで進め！<br><br>
+    ステージが進むほど<span class="highlight">迷路が大きく</span>なるぞ。
+  </p>
+  <button class="big-btn" id="start-btn">スタート！</button>
+</div>
+
+<!-- クリア画面 -->
+<div id="clear-screen">
+  <div class="stars">⭐⭐⭐</div>
+  <div id="clear-title">ステージクリア！</div>
+  <div id="clear-info"></div>
+  <button class="big-btn" id="next-btn">つぎへ →</button>
+</div>
+
+<!-- ゲームオーバー画面 -->
+<div id="gameover-screen">
+  <div id="gameover-title">💀 まよった…</div>
+  <div id="gameover-info" style="color:var(--text);text-align:center;line-height:2;font-size:1rem;"></div>
+  <button class="big-btn" id="retry-btn" style="background:linear-gradient(135deg,var(--accent2),#cc4444);box-shadow:0 0 24px rgba(255,107,107,0.4);">もういちど</button>
+</div>
+
+<!-- メインゲーム -->
+<div id="game-wrapper">
+  <div id="header">
+    <div id="title">🌀 記憶迷路</div>
+    <div id="stage-info">STAGE 1</div>
+  </div>
+
+  <div id="status-bar">
+    <div class="stat-box">
+      <div class="stat-label">ステージ</div>
+      <div class="stat-value" id="stat-stage">1</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">迷路サイズ</div>
+      <div class="stat-value" id="stat-size">5×5</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">あしあと</div>
+      <div class="stat-value" id="stat-steps">0</div>
+    </div>
+  </div>
+
+  <div id="timer-bar-wrap">
+    <div id="timer-bar" style="width:100%"></div>
+  </div>
+
+  <div id="message">まずは迷路を記憶しよう！</div>
+
+  <div id="maze-container">
+    <canvas id="maze-canvas"></canvas>
+    <div id="flash-overlay"></div>
+  </div>
+
+  <div id="controls-guide">
+    <div class="key-hint"><span class="key">↑↓←→</span> or <span class="key">WASD</span> で移動</div>
+  </div>
+
+  <div id="mobile-controls">
+    <button class="ctrl-btn up"    data-dir="up">▲</button>
+    <button class="ctrl-btn left"  data-dir="left">◀</button>
+    <button class="ctrl-btn down"  data-dir="down">▼</button>
+    <button class="ctrl-btn right" data-dir="right">▶</button>
+  </div>
+</div>
+
+<script>
+// ===== 設定 =====
+const STAGES = [
+  { size: 5,  revealMs: 3000 },
+  { size: 7,  revealMs: 3000 },
+  { size: 9,  revealMs: 2800 },
+  { size: 11, revealMs: 2500 },
+  { size: 13, revealMs: 2200 },
+  { size: 15, revealMs: 2000 },
+  { size: 17, revealMs: 1800 },
+  { size: 19, revealMs: 1600 },
+  { size: 21, revealMs: 1400 },
+  { size: 23, revealMs: 1200 },
+];
+
+const CELL = 28; // セルサイズ (px)
+const WALL_COLOR      = '#1a1a3a';
+const WALL_LIT_COLOR  = '#2a2a5a';
+const PATH_COLOR      = '#0d0d2b';
+const PATH_LIT_COLOR  = '#1a1a40';
+const PLAYER_COLOR    = '#00ffcc';
+const GOAL_COLOR      = '#ffd93d';
+const VISITED_COLOR   = 'rgba(0,255,204,0.08)';
+const GLOW_COLOR      = 'rgba(0,255,204,0.6)';
+const GOAL_GLOW       = 'rgba(255,217,61,0.5)';
+
+// ===== 状態 =====
+let stage = 0;
+let maze = [];
+let cols, rows;
+let playerX, playerY;
+let goalX, goalY;
+let isRevealed = false;
+let revealTimer = null;
+let timerInterval = null;
+let revealStart = 0;
+let steps = 0;
+let visitedCells = new Set();
+let gameActive = false;
+
+const canvas = document.getElementById('maze-canvas');
+const ctx = canvas.getContext('2d');
+const msgEl = document.getElementById('message');
+const stageEl = document.getElementById('stat-stage');
+const sizeEl = document.getElementById('stat-size');
+const stepsEl = document.getElementById('stat-steps');
+const stageInfoEl = document.getElementById('stage-info');
+const timerBar = document.getElementById('timer-bar');
+
+// ===== 迷路生成 (再帰バックトラック) =====
+function generateMaze(c, r) {
+  const grid = Array.from({length: r}, () => Array(c).fill(0b1111));
+  // 0b1111 = 上下左右すべて壁
+  // bit: 上=1, 右=2, 下=4, 左=8
+
+  const DIR = {
+    0: {dx: 0, dy: -1, bit: 1, opp: 4},  // 上
+    1: {dx: 1, dy:  0, bit: 2, opp: 8},  // 右
+    2: {dx: 0, dy:  1, bit: 4, opp: 1},  // 下
+    3: {dx:-1, dy:  0, bit: 8, opp: 2},  // 左
+  };
+
+  const visited = Array.from({length: r}, () => Array(c).fill(false));
+
+  function carve(x, y) {
+    visited[y][x] = true;
+    const dirs = [0,1,2,3].sort(() => Math.random() - 0.5);
+    for (const d of dirs) {
+      const {dx, dy, bit, opp} = DIR[d];
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && nx < c && ny >= 0 && ny < r && !visited[ny][nx]) {
+        grid[y][x] &= ~bit;   // 壁を取り除く
+        grid[ny][nx] &= ~opp;
+        carve(nx, ny);
+      }
+    }
+  }
+
+  carve(0, 0);
+  return grid;
+}
+
+// ===== キャンバスサイズ設定 =====
+function setupCanvas(c, r) {
+  const w = c * CELL;
+  const h = r * CELL;
+  canvas.width = w;
+  canvas.height = h;
+  // コンテナ最大幅に収める
+  const maxW = Math.min(window.innerWidth - 40, 560);
+  const scale = Math.min(1, maxW / w);
+  canvas.style.width = (w * scale) + 'px';
+  canvas.style.height = (h * scale) + 'px';
+}
+
+// ===== 迷路描画 =====
+function drawMaze() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const px = x * CELL;
+      const py = y * CELL;
+      const cell = maze[y][x];
+      const key = `${x},${y}`;
+
+      // セル背景
+      if (isRevealed) {
+        ctx.fillStyle = PATH_LIT_COLOR;
+      } else if (visitedCells.has(key)) {
+        ctx.fillStyle = 'rgba(0,255,204,0.06)';
+      } else {
+        ctx.fillStyle = '#080810';
+      }
+      ctx.fillRect(px, py, CELL, CELL);
+
+      // 壁を描く
+      ctx.strokeStyle = isRevealed ? WALL_LIT_COLOR : '#0c0c14';
+      ctx.lineWidth = isRevealed ? 2 : 1;
+
+      if (cell & 1) { // 上
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(px + CELL, py);
+        ctx.stroke();
+      }
+      if (cell & 2) { // 右
+        ctx.beginPath();
+        ctx.moveTo(px + CELL, py);
+        ctx.lineTo(px + CELL, py + CELL);
+        ctx.stroke();
+      }
+      if (cell & 4) { // 下
+        ctx.beginPath();
+        ctx.moveTo(px, py + CELL);
+        ctx.lineTo(px + CELL, py + CELL);
+        ctx.stroke();
+      }
+      if (cell & 8) { // 左
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(px, py + CELL);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // ゴール
+  const gx = goalX * CELL + CELL/2;
+  const gy = goalY * CELL + CELL/2;
+  if (isRevealed) {
+    const grad = ctx.createRadialGradient(gx, gy, 0, gx, gy, CELL * 0.6);
+    grad.addColorStop(0, GOAL_COLOR);
+    grad.addColorStop(1, 'rgba(255,217,61,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(goalX * CELL, goalY * CELL, CELL, CELL);
+  }
+  // ゴールマーク（常時表示）
+  ctx.fillStyle = GOAL_COLOR;
+  ctx.shadowColor = GOAL_GLOW;
+  ctx.shadowBlur = isRevealed ? 16 : 4;
+  ctx.globalAlpha = isRevealed ? 1.0 : 0.5;
+  ctx.font = `${CELL * 0.6}px serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('★', gx, gy);
+  ctx.shadowBlur = 0;
+  ctx.globalAlpha = 1.0;
+
+  // プレイヤー
+  const ppx = playerX * CELL + CELL/2;
+  const ppy = playerY * CELL + CELL/2;
+  const r = CELL * 0.32;
+
+  ctx.shadowColor = GLOW_COLOR;
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = PLAYER_COLOR;
+  ctx.beginPath();
+  ctx.arc(ppx, ppy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // プレイヤー内の点
+  ctx.fillStyle = '#0a0a1a';
+  ctx.beginPath();
+  ctx.arc(ppx, ppy, r * 0.35, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// ===== ステージ開始 =====
+function startStage(s) {
+  stage = s;
+  const cfg = STAGES[Math.min(s, STAGES.length - 1)];
+  cols = cfg.size;
+  rows = cfg.size;
+
+  maze = generateMaze(cols, rows);
+  playerX = 0;
+  playerY = 0;
+  goalX = cols - 1;
+  goalY = rows - 1;
+  steps = 0;
+  visitedCells = new Set();
+  visitedCells.add('0,0');
+  gameActive = false;
+
+  setupCanvas(cols, rows);
+
+  stageEl.textContent = s + 1;
+  sizeEl.textContent = `${cols}×${rows}`;
+  stepsEl.textContent = 0;
+  stageInfoEl.textContent = `STAGE ${s + 1}`;
+
+  // 記憶フェーズ
+  isRevealed = true;
+  msgEl.textContent = '📖 迷路を記憶しよう！';
+  drawMaze();
+  startRevealTimer(cfg.revealMs);
+}
+
+function startRevealTimer(ms) {
+  clearTimers();
+  revealStart = Date.now();
+  timerBar.style.width = '100%';
+
+  timerInterval = setInterval(() => {
+    const elapsed = Date.now() - revealStart;
+    const pct = Math.max(0, 100 - (elapsed / ms) * 100);
+    timerBar.style.width = pct + '%';
+  }, 50);
+
+  revealTimer = setTimeout(() => {
+    hideAndPlay();
+  }, ms);
+}
+
+function hideAndPlay() {
+  clearTimers();
+  isRevealed = false;
+  gameActive = true;
+  timerBar.style.width = '0%';
+  msgEl.textContent = '🌑 暗くなった！記憶を頼りに進め！';
+  drawMaze();
+}
+
+function clearTimers() {
+  if (revealTimer) clearTimeout(revealTimer);
+  if (timerInterval) clearInterval(timerInterval);
+  revealTimer = null;
+  timerInterval = null;
+}
+
+// ===== 移動 =====
+// DIR bits: 上=1, 右=2, 下=4, 左=8
+const MOVE_MAP = {
+  up:    {dx: 0, dy: -1, bit: 1},
+  right: {dx: 1, dy:  0, bit: 2},
+  down:  {dx: 0, dy:  1, bit: 4},
+  left:  {dx:-1, dy:  0, bit: 8},
+};
+
+function tryMove(dir) {
+  if (!gameActive) return;
+  const {dx, dy, bit} = MOVE_MAP[dir];
+  const cell = maze[playerY][playerX];
+
+  if (cell & bit) {
+    // 壁あり
+    flashWall();
+    return;
+  }
+
+  playerX += dx;
+  playerY += dy;
+  steps++;
+  stepsEl.textContent = steps;
+  visitedCells.add(`${playerX},${playerY}`);
+  drawMaze();
+
+  if (playerX === goalX && playerY === goalY) {
+    stageClear();
+  }
+}
+
+function flashWall() {
+  const overlay = document.getElementById('flash-overlay');
+  overlay.style.background = 'rgba(255,107,107,0.18)';
+  overlay.style.opacity = '1';
+  setTimeout(() => { overlay.style.opacity = '0'; overlay.style.background = 'rgba(0,255,204,0.08)'; }, 200);
+}
+
+// ===== ステージクリア =====
+function stageClear() {
+  gameActive = false;
+  clearTimers();
+
+  const cfg = STAGES[Math.min(stage, STAGES.length - 1)];
+  const nextStage = stage + 1;
+
+  document.getElementById('clear-info').innerHTML =
+    `ステージ <span>${stage + 1}</span> クリア！<br>` +
+    `あしあと: <span>${steps}</span> 歩<br>` +
+    `迷路サイズ: <span>${cols}×${rows}</span>`;
+
+  const clearScreen = document.getElementById('clear-screen');
+  clearScreen.classList.add('show');
+
+  document.getElementById('next-btn').onclick = () => {
+    clearScreen.classList.remove('show');
+    if (nextStage < STAGES.length) {
+      startStage(nextStage);
+    } else {
+      // 全ステージクリア！
+      document.getElementById('clear-title').textContent = '🎉 全ステージ制覇！';
+      document.getElementById('clear-info').innerHTML =
+        `すべての迷路を攻略した！<br>きみは迷路マスターだ！`;
+      document.getElementById('next-btn').textContent = 'もう一度プレイ';
+      document.getElementById('next-btn').onclick = () => {
+        clearScreen.classList.remove('show');
+        startStage(0);
+      };
+      clearScreen.classList.add('show');
+    }
+  };
+}
+
+// ===== キーボード操作 =====
+const KEY_MAP = {
+  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+  w: 'up', s: 'down', a: 'left', d: 'right',
+  W: 'up', S: 'down', A: 'left', D: 'right',
+};
+
+document.addEventListener('keydown', (e) => {
+  const dir = KEY_MAP[e.key];
+  if (dir) {
+    e.preventDefault();
+    tryMove(dir);
+  }
+});
+
+// モバイルボタン
+document.querySelectorAll('.ctrl-btn').forEach(btn => {
+  btn.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    tryMove(btn.dataset.dir);
+  }, {passive: false});
+  btn.addEventListener('click', () => tryMove(btn.dataset.dir));
+});
+
+// スワイプ操作
+let touchStartX = 0, touchStartY = 0;
+document.addEventListener('touchstart', (e) => {
+  touchStartX = e.touches[0].clientX;
+  touchStartY = e.touches[0].clientY;
+}, {passive: true});
+
+document.addEventListener('touchend', (e) => {
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  const dy = e.changedTouches[0].clientY - touchStartY;
+  const absDx = Math.abs(dx), absDy = Math.abs(dy);
+  if (Math.max(absDx, absDy) < 20) return;
+  if (absDx > absDy) {
+    tryMove(dx > 0 ? 'right' : 'left');
+  } else {
+    tryMove(dy > 0 ? 'down' : 'up');
+  }
+}, {passive: true});
+
+// ===== スタートボタン =====
+document.getElementById('start-btn').addEventListener('click', () => {
+  document.getElementById('start-screen').style.display = 'none';
+  startStage(0);
+});
+
+document.getElementById('retry-btn').addEventListener('click', () => {
+  document.getElementById('gameover-screen').classList.remove('show');
+  startStage(stage);
+});
+
+// ===== 初期描画 =====
+setupCanvas(5, 5);
+ctx.fillStyle = PATH_COLOR;
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+</script>
+</body>
+</html>
