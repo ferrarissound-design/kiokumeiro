@@ -726,6 +726,15 @@ function flashWall() {
   overlay.style.background = 'rgba(255,107,107,0.18)';
   overlay.style.opacity = '1';
   setTimeout(() => { overlay.style.opacity = '0'; overlay.style.background = 'rgba(0,255,204,0.08)'; }, 200);
+  setTimeout(() => gameOver(), 400);
+}
+
+function gameOver() {
+  gameActive = false;
+  clearTimers();
+  const info = document.getElementById('gameover-info');
+  info.textContent = `あしあと: ${steps} 歩`;
+  document.getElementById('gameover-screen').classList.add('show');
 }
 
 // ===== ステージクリア =====
